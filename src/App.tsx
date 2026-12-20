@@ -15,6 +15,8 @@ import {
   Globe2,
   HeartHandshake,
   Home,
+  LayoutDashboard,
+  LogOut,
   MapPin,
   Menu,
   Search,
@@ -23,6 +25,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Star,
+  UserRound,
   UsersRound,
   Wifi,
   Wrench,
@@ -30,6 +33,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { localeLabels, translations, type Locale, type TranslationKey } from '@/i18n';
+import { useAuth } from '@/lib/auth';
+import { AuthModal } from '@/components/AuthModal';
 import {
   fallbackCategories,
   fallbackProviders,
@@ -59,7 +64,10 @@ type SearchMatch = { type: 'provider' | 'service' | 'category'; label: string; d
 
 type IconProps = { size?: string | number; strokeWidth?: string | number; className?: string };
 
+type AuthModalMode = 'sign-in' | 'sign-up';
+
 function App() {
+  const auth = useAuth();
   const [locale, setLocale] = useState<Locale>(() => {
     const stored = localStorage.getItem('homecarehub-locale');
     return stored === 'ru' || stored === 'kk' ? stored : 'en';
@@ -79,6 +87,8 @@ function App() {
   const [catalogMode, setCatalogMode] = useState<'loading' | 'live' | 'fallback'>('loading');
   const [filters, setFilters] = useState<FilterState>({ category: 'all', price: 'all', rating: 'all', availability: 'all' });
   const [sort, setSort] = useState<SortOption>('recommended');
+  const [authModalMode, setAuthModalMode] = useState<AuthModalMode | null>(null);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const t = (key: TranslationKey): string => translations[locale][key];
 
@@ -240,9 +250,27 @@ function App() {
         navigate={navigate}
         mobileMenuOpen={mobileMenuOpen}
         setMobileMenuOpen={setMobileMenuOpen}
-        onSignIn={() => setNotice(t('signInNotice'))}
+        onSignIn={() => setAuthModalMode('sign-in')}
+        onSignUp={() => setAuthModalMode('sign-up')}
+        authModalMode={authModalMode}
+        setAuthModalMode={setAuthModalMode}
+        accountMenuOpen={accountMenuOpen}
+        setAccountMenuOpen={setAccountMenuOpen}
+        auth={auth}
+        onNotice={setNotice}
         t={t}
       />
+
+      {authModalMode && (
+        <AuthModal
+          mode={authModalMode}
+          locale={locale}
+          t={t}
+          onClose={() => setAuthModalMode(null)}
+          onModeChange={setAuthModalMode}
+          key={authModalMode}
+        />
+      )}
 
       {catalogMode === 'fallback' && (
         <div className="mx-auto max-w-7xl px-5 pt-4 lg:px-8">
@@ -363,7 +391,7 @@ function App() {
   );
 }
 
-function Header({ locale, setLocale, view, navigate, mobileMenuOpen, setMobileMenuOpen, onSignIn, t }: {
+function Header({ locale, setLocale, view, navigate, mobileMenuOpen, setMobileMenuOpen, onSignIn, onSignUp, accountMenuOpen, setAccountMenuOpen, auth, onNotice, t }: {
   locale: Locale;
   setLocale: (locale: Locale) => void;
   view: View;
@@ -371,8 +399,65 @@ function Header({ locale, setLocale, view, navigate, mobileMenuOpen, setMobileMe
   mobileMenuOpen: boolean;
   setMobileMenuOpen: (open: boolean) => void;
   onSignIn: () => void;
+  onSignUp: () => void;
+  accountMenuOpen: boolean;
+  setAccountMenuOpen: (open: boolean) => void;
+  auth: ReturnType<typeof useAuth>;
+  onNotice: (message: string) => void;
   t: (key: TranslationKey) => string;
 }) {
+  const { session, profile, signOut } = auth;
+  const isSignedIn = Boolean(session);
+
+  const handleSignOut = (): void => {
+    void signOut().then(() => {
+      setAccountMenuOpen(false);
+      onNotice(t('authSignedOut'));
+    });
+  };
+
+  const accountChip = (
+    <div className="relative">
+      <button
+        onClick={() => setAccountMenuOpen(!accountMenuOpen)}
+        className="flex items-center gap-2 rounded-full border border-[#dfe6f0] bg-white py-1.5 pl-1.5 pr-3 transition hover:border-[#c2d8fc]"
+        aria-haspopup="menu"
+        aria-expanded={accountMenuOpen}
+      >
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#edf4ff] text-[#1959d1]">
+          <UserRound size={15} />
+        </span>
+        <span className="hidden max-w-[110px] truncate text-xs font-extrabold text-[#243752] sm:block">
+          {profile?.full_name?.trim() || t('hello')}
+        </span>
+        <ChevronDown size={13} className="text-[#8190a7]" />
+      </button>
+      {accountMenuOpen && (
+        <>
+          <button className="fixed inset-0 z-10 cursor-default" aria-label={t('close')} onClick={() => setAccountMenuOpen(false)} />
+          <div role="menu" className="absolute right-0 top-[calc(100%+8px)] z-20 w-56 overflow-hidden rounded-2xl border border-[#e2e9f2] bg-white p-1.5 shadow-2xl shadow-[#12243e]/10">
+            <div className="border-b border-[#eef1f5] px-3 pb-2.5 pt-2">
+              <p className="truncate text-xs font-extrabold text-[#243752]">{profile?.full_name?.trim() || t('hello')}</p>
+              <p className="mt-0.5 truncate text-[11px] text-[#8a98ab]">{session?.user?.email}</p>
+            </div>
+            <button
+              onClick={() => { setAccountMenuOpen(false); navigate('home'); }}
+              className="mt-1 flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-extrabold text-[#40516b] transition hover:bg-[#f4f7fb]"
+            >
+              <LayoutDashboard size={15} className="text-[#1959d1]" /> {t('dashboard')}
+            </button>
+            <button
+              onClick={handleSignOut}
+              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-extrabold text-[#b3424a] transition hover:bg-[#fdf2f2]"
+            >
+              <LogOut size={15} /> {t('signOut')}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+
   return (
     <header className="relative z-40 border-b border-[#e4eaf2] bg-[#f6f8fb]/95 backdrop-blur-xl">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 lg:px-8">
@@ -397,9 +482,13 @@ function Header({ locale, setLocale, view, navigate, mobileMenuOpen, setMobileMe
               <button key={item} onClick={() => setLocale(item)} className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${locale === item ? 'bg-[#e9f1ff] text-[#1959d1]' : 'text-[#8190a7] hover:text-[#12243e]'}`}>{localeLabels[item]}</button>
             ))}
           </div>
-          <button onClick={onSignIn} className="hidden rounded-full px-3 py-2 text-sm font-bold text-[#40516b] transition hover:bg-white hover:text-[#1959d1] sm:block">{t('signIn')}</button>
+          {isSignedIn ? accountChip : (
+            <button onClick={onSignIn} className="hidden rounded-full px-3 py-2 text-sm font-bold text-[#40516b] transition hover:bg-white hover:text-[#1959d1] sm:block">{t('signIn')}</button>
+          )}
           <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="rounded-xl border border-[#dfe6f0] bg-white p-2.5 text-[#40516b] lg:hidden" aria-label="Menu">{mobileMenuOpen ? <X size={19} /> : <Menu size={19} />}</button>
-          <button onClick={() => setMobileMenuOpen(true)} className="hidden rounded-full bg-[#1959d1] px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-[#1959d1]/20 transition hover:bg-[#1248b0] sm:block">{t('getStarted')}</button>
+          {isSignedIn
+            ? <button onClick={() => { setMobileMenuOpen(false); setAccountMenuOpen(!accountMenuOpen); }} className="hidden rounded-full bg-[#1959d1] px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-[#1959d1]/20 transition hover:bg-[#1248b0] sm:block">{t('dashboard')}</button>
+            : <button onClick={onSignUp} className="hidden rounded-full bg-[#1959d1] px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-[#1959d1]/20 transition hover:bg-[#1248b0] sm:block">{t('getStarted')}</button>}
         </div>
       </div>
       {mobileMenuOpen && (
@@ -408,6 +497,19 @@ function Header({ locale, setLocale, view, navigate, mobileMenuOpen, setMobileMe
             <button onClick={() => navigate('home')} className="rounded-xl px-3 py-3 text-left text-sm font-semibold text-[#40516b] hover:bg-[#f4f7fb]">{t('navHome')}</button>
             <button onClick={() => navigate('search')} className="rounded-xl px-3 py-3 text-left text-sm font-semibold text-[#40516b] hover:bg-[#f4f7fb]">{t('navExplore')}</button>
             <button onClick={() => { navigate('home'); window.setTimeout(() => document.getElementById('how-it-works')?.scrollIntoView({ behavior: 'smooth' }), 80); }} className="rounded-xl px-3 py-3 text-left text-sm font-semibold text-[#40516b] hover:bg-[#f4f7fb]">{t('navHowItWorks')}</button>
+            <div className="mt-2 flex items-center gap-2 border-t border-[#edf0f5] pt-3">
+              {isSignedIn ? (
+                <>
+                  <span className="min-w-0 flex-1 truncate px-3 text-xs font-extrabold text-[#243752]">{profile?.full_name?.trim() || session?.user?.email}</span>
+                  <button onClick={handleSignOut} className="rounded-xl px-3 py-2 text-xs font-extrabold text-[#b3424a] hover:bg-[#fdf2f2]">{t('signOut')}</button>
+                </>
+              ) : (
+                <>
+                  <button onClick={() => { setMobileMenuOpen(false); onSignIn(); }} className="flex-1 rounded-xl px-3 py-2.5 text-left text-xs font-extrabold text-[#40516b] hover:bg-[#f4f7fb]">{t('signIn')}</button>
+                  <button onClick={() => { setMobileMenuOpen(false); onSignUp(); }} className="flex-1 rounded-xl bg-[#1959d1] px-3 py-2.5 text-center text-xs font-extrabold text-white hover:bg-[#1248b0]">{t('getStarted')}</button>
+                </>
+              )}
+            </div>
             <div className="mt-2 flex items-center gap-2 border-t border-[#edf0f5] pt-3">
               <Globe2 size={15} className="text-[#8190a7]" />
               {(Object.keys(localeLabels) as Locale[]).map((item) => <button key={item} onClick={() => setLocale(item)} className={`rounded-full px-3 py-1.5 text-xs font-bold ${locale === item ? 'bg-[#e9f1ff] text-[#1959d1]' : 'text-[#8190a7]'}`}>{localeLabels[item]}</button>)}
